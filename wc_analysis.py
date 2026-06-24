@@ -78,6 +78,16 @@ def match_features(matches, events):
         goal_times = [t for t in goals_ev.apply(to_float_min, axis=1) if t is not None]
         n_goals = len(goal_times)
 
+        # BTTS: both teams scored (need team attribution per goal)
+        home_team = str(m.get("home_team", {}).get("name", "") if isinstance(m.get("home_team"), dict) else m.get("home_team", ""))
+        away_team = str(m.get("away_team", {}).get("name", "") if isinstance(m.get("away_team"), dict) else m.get("away_team", ""))
+        if "team" in goals_ev.columns and home_team and away_team:
+            teams_scored = set(goals_ev["team"].astype(str).unique())
+            btts = int(home_team in teams_scored and away_team in teams_scored)
+        else:
+            # fallback: if both halves had goals (imperfect proxy)
+            btts = int(n_goals >= 2 and len(set(goals_ev.get("team", pd.Series(dtype=str)).dropna().unique())) >= 2)
+
         g_0_15  = sum(1 for t in goal_times if t <= 15)
         g_16_30 = sum(1 for t in goal_times if 15 < t <= 30)
         g_31_45 = sum(1 for t in goal_times if 30 < t <= 45)
@@ -125,6 +135,10 @@ def match_features(matches, events):
             card_ev_rows.append(len(bb70))
         cards_after_70 = sum(card_ev_rows)
         has_card_after_70 = int(cards_after_70 > 0)
+
+        # --- Fautes ---
+        n_fouls = (ev["type"].str.strip() == "Foul Committed").sum()
+        high_foul = int(n_fouls >= 25)  # top-quartile threshold (will be refined post-analysis)
 
         # --- Corners ---
         # StatsBomb: "Pass" events with pass_type == "Corner"
@@ -178,6 +192,9 @@ def match_features(matches, events):
             "has_red": has_red,
             "n_corners": n_corners,
             "over9_corners": over9_corners,
+            "n_fouls": n_fouls,
+            "high_foul": high_foul,
+            "btts": btts,
         })
     return pd.DataFrame(rows)
 
@@ -188,9 +205,10 @@ df_all  = pd.concat([df_2018, df_2022], ignore_index=True)
 
 print(f"  Feature rows: {len(df_all)} total")
 print(f"\n  === Baseline stats (all {len(df_all)} matches) ===")
-for c in ["total_goals","g_h1","g_h2","over25","yellow_cards","red_cards",
+for c in ["total_goals","g_h1","g_h2","over25","btts","yellow_cards","red_cards",
           "total_cards","cards_after_70","n_corners","over9_corners",
-          "goal_after_75","goal_before_10","goal_last5","draw","is_knockout"]:
+          "goal_after_75","goal_before_10","goal_last5","draw","is_knockout",
+          "n_fouls","high_foul"]:
     m = df_all[c].mean()
     s = df_all[c].std()
     print(f"  {c:20s}: mean={m:.3f}  std={s:.3f}  n={df_all[c].notna().sum()}")
@@ -340,6 +358,47 @@ for label, df in [("discovery", df_2018), ("validation", df_2022)]:
     tests.append(run_binomial(
         ko["goal_after_75"].sum(), len(ko), base_rate("goal_after_75"),
         "H20", "Knockout → P(but après 75') plus élevée", "goal_after_75", label))
+
+    # ── BTTS ─────────────────────────────────────────────────────────────────
+
+    # H25: Taux de base BTTS
+    # (test vs 50% : est-ce que BTTS est plus ou moins fréquent que pile-ou-face ?)
+    tests.append(run_binomial(
+        df["btts"].sum(), len(df), 0.50,
+        "H25", "BTTS : taux en CDM vs 50% (base neutre)", "btts", label))
+
+    # H26: Knockout → plus de BTTS (élimination → les deux équipes attaquent)
+    tests.append(run_binomial(
+        ko["btts"].sum(), len(ko), base_rate("btts"),
+        "H26", "Knockout → BTTS plus fréquent", "btts", label))
+
+    # H27: BTTS → plus de corners (match ouvert dans les deux sens)
+    btts_m = df[df["btts"] == 1]
+    tests.append(run_ttest(btts_m["n_corners"].values, base_vals("n_corners"),
+                           "H27", "BTTS → plus de corners dans le match", "n_corners", label))
+
+    # ── FAUTES ───────────────────────────────────────────────────────────────
+
+    # H21: Match à fautes élevées (≥25) → plus de cartons
+    high_foul_m = df[df["high_foul"] == 1]
+    tests.append(run_ttest(high_foul_m["total_cards"].values, base_vals("total_cards"),
+                           "H21", "≥25 fautes → plus de cartons totaux", "total_cards", label))
+
+    # H22: Match à fautes élevées → plus de cartons après 70'
+    tests.append(run_ttest(high_foul_m["cards_after_70"].values, base_vals("cards_after_70"),
+                           "H22", "≥25 fautes → plus de cartons après 70'", "cards_after_70", label))
+
+    # H23: Knockout → plus de fautes (jeu plus physique)
+    tests.append(run_ttest(ko["n_fouls"].values, base_vals("n_fouls"),
+                           "H23", "Knockout → plus de fautes", "n_fouls", label))
+
+    # H24: Plus de fautes → moins de buts (match cassé)
+    # Split: top-half fouls vs bottom-half fouls
+    median_fouls = df["n_fouls"].median()
+    high_f = df[df["n_fouls"] > median_fouls]
+    low_f  = df[df["n_fouls"] <= median_fouls]
+    tests.append(run_ttest(high_f["total_goals"].values, low_f["total_goals"].values,
+                           "H24", "Plus de fautes (>médiane) → moins de buts", "total_goals", label))
 
 n_total_tests = len(tests)
 print(f"  Total tests: {n_total_tests}")
@@ -528,6 +587,11 @@ PATTERN_META = {
                  "sont déjà dramatiquement ajustées par l'opérateur. "
                  "De plus : effect réduit de 30pp (discovery) à 16pp (validation), signal fragile (n=27)."),
     },
+    "H24": {
+        "note": ("Corrélation attendue car un match haché physiquement perturbe la fluidité. "
+                 "Si actionnable, le marché correspondant serait 'under X.5 buts' dans les "
+                 "matchs signalés comme très physiques pré-match (stats des équipes en termes de fautes)."),
+    },
 }
 
 def compute_edge_display(p, is_binom):
@@ -572,6 +636,17 @@ lines_v = [
     f"| Corners/match | {df_all['n_corners'].mean():.2f} |",
     f"| % matchs avec but >75' | {df_all['goal_after_75'].mean()*100:.1f}% |",
     f"| % matchs à élimination directe | {df_all['is_knockout'].mean()*100:.1f}% |",
+    f"| Fautes/match | {df_all['n_fouls'].mean():.2f} |",
+    f"| % matchs BTTS | {df_all['btts'].mean()*100:.1f}% |",
+    "",
+    "---",
+    "",
+    "## Limites des données",
+    "",
+    ("**Corners — lien avec le favori :** StatsBomb Open Data ne fournit pas les cotes "
+     "pré-match ni les classements FIFA au niveau match. L'hypothèse 'favori → plus de "
+     "corners' n'a donc pas pu être testée directement. Elle nécessiterait une jointure "
+     "avec une source externe (ex. classement FIFA à la date du match ou odds historiques)."),
     "",
     "---",
     "",

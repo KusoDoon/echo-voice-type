@@ -22,12 +22,20 @@
 | Corners/match | 8.97 |
 | % matchs avec but >75' | 49.2% |
 | % matchs à élimination directe | 25.0% |
+| Fautes/match | 28.52 |
+| % matchs BTTS | 47.7% |
+
+---
+
+## Limites des données
+
+**Corners — lien avec le favori :** StatsBomb Open Data ne fournit pas les cotes pré-match ni les classements FIFA au niveau match. L'hypothèse 'favori → plus de corners' n'a donc pas pu être testée directement. Elle nécessiterait une jointure avec une source externe (ex. classement FIFA à la date du match ou odds historiques).
 
 ---
 
 ## Résultat global : 0 pattern actionnable
 
-4 pattern(s) ont survécu aux tests statistiques (BH FDR + OOS).
+3 pattern(s) ont survécu aux tests statistiques (BH FDR + OOS).
 Aucun ne constitue un edge exploitable après analyse du marché correspondant.
 Voir les détails ci-dessous.
 
@@ -52,29 +60,7 @@ Voir les détails ci-dessous.
 
 ---
 
-## Pattern 2 (H15) : Buts 0-15 min : fréquence vs uniforme (1/6)
-
-| Paramètre | Discovery 2018 | Validation 2022 |
-|-----------|---------------|-----------------|
-| n (dans condition) | 183 | 195 |
-| Taux de base | 0.167 | 0.167 |
-| Taux conditionnel | 0.104 | 0.077 |
-| Effet Δ | -0.0628 | -0.0897 |
-| p brut | 0.022 | 0.000 |
-| p BH | 0.039 | 0.001 |
-| OOS | — | ✅ Confirmé |
-
-**Cote juste (si bookie = taux de base) :** 6.00  
-**Cote bookie après marge 6% :** 5.64  
-**EV estimé :** -0.4144 _(EV calculé en supposant que le bookie price à 1/6 — hypothèse irréaliste)_  
-
-**Verdict actionnable : **NON** — bookmakers utilisent les vrais taux historiques, pas 1/6**
-
-> L'EV négatif ci-dessus serait réel si le bookmaker pricait à 1/6 uniforme. En pratique, les opérateurs utilisent des taux historiques (~10% pour 0-15 min) et la cote reflète déjà cette sous-représentation. Pas d'edge.
-
----
-
-## Pattern 3 (H16) : Buts 76-90 min : fréquence vs uniforme (1/6)
+## Pattern 2 (H16) : Buts 76-90 min : fréquence vs uniforme (1/6)
 
 | Paramètre | Discovery 2018 | Validation 2022 |
 |-----------|---------------|-----------------|
@@ -96,7 +82,7 @@ Voir les détails ci-dessous.
 
 ---
 
-## Pattern 4 (H19) : Match >2.5 buts → P(but 85-90') plus élevée
+## Pattern 3 (H19) : Match >2.5 buts → P(but 85-90') plus élevée
 
 | Paramètre | Discovery 2018 | Validation 2022 |
 |-----------|---------------|-----------------|
@@ -105,7 +91,7 @@ Voir les détails ci-dessous.
 | Taux conditionnel | 0.714 | 0.484 |
 | Effet Δ | 0.2924 | 0.1557 |
 | p brut | 0.002 | 0.083 |
-| p BH | 0.005 | 0.146 |
+| p BH | 0.008 | 0.250 |
 | OOS | — | ⚠️ Tendance (non BH) |
 
 **Cote juste (si bookie = taux de base) :** 2.37  
